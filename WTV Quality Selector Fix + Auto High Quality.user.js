@@ -39,9 +39,22 @@
 
   const _getItem = Storage.prototype.getItem;
   Storage.prototype.getItem = function (key) {
-    if (key !== "stream-settings" || !best) return _getItem.apply(this, arguments);
-    return JSON.stringify({ volume: 50, isMuted: false, quality: best });
+    const raw = _getItem.apply(this, arguments);
+    if (key !== "stream-settings" || !best) return raw;
+    try {
+      return JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), quality: best });
+    } catch {
+      return raw;
+    }
   };
+
+  const CHECK =
+    '<div data-wtvq-check class="gap-primitive-8 flex items-center"><label class="group/radio flex items-center gap-3 cursor-pointer select-none">' +
+    '<span class="relative shrink-0 flex items-center justify-center w-component-radiobutton-md h-component-radiobutton-md rounded-components-radiobutton border-md border-solid transition-colors duration-150 bg-complementary-radiobutton-selected-default border-transparent">' +
+    '<span class="inline-flex items-center justify-center shrink-0 size-4 text-complementary-radiobutton-selected-fg">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" role="img" class="size-4" width="1em" height="1em" viewBox="0 0 24 24">' +
+    '<path d="M5.36328 11.7383C5.01206 12.0897 5.01219 12.6593 5.36328 13.0107L9.11621 16.7647C9.28496 16.9334 9.51429 17.0273 9.75293 17.0274C9.99156 17.0274 10.2209 16.9334 10.3896 16.7647L18.6465 8.50782C18.998 8.15635 18.998 7.58585 18.6465 7.23438C18.295 6.88291 17.7245 6.88291 17.373 7.23438L9.75293 14.8545L6.63672 11.7383C6.28525 11.3868 5.71475 11.3868 5.36328 11.7383Z" fill="currentColor"/>' +
+    "</svg></span></span></label></div>";
 
   const rowText = (r) => r.querySelector("span.body-semibold")?.textContent.trim();
 
@@ -51,29 +64,23 @@
       const t = b.querySelector("span.transform-gpu");
       if (!t || b.previousElementSibling?.tagName !== "BUTTON") return;
       const s = t.textContent.trim();
-      if (label && (s === "Auto" || (b.dataset.wtvq && s !== label))) {
-        t.textContent = label;
-        b.dataset.wtvq = "1";
-      }
+      if (label && s !== label && /^(Auto|\d{3,4}p\d*)?$/.test(s)) t.textContent = label;
     });
     document.querySelectorAll('[role="dialog"][data-slot="content"]').forEach((m) => {
       const rows = [...m.querySelectorAll("div.cursor-pointer")];
-      const auto = rows.find((r) => rowText(r) === "Auto");
-      if (!auto) return;
-      m.querySelectorAll("[data-wtvq-check]").forEach((c) => {
-        const r = c.closest("div.cursor-pointer");
-        if (!label || !r || rowText(r) !== label) c.remove();
-      });
-      const lbl = auto.querySelector("label");
-      if (!lbl) return;
+      if (!rows.some((r) => rowText(r) === "Auto")) return; // not the quality menu
       const target = label && rows.find((r) => rowText(r) === label);
-      lbl.style.display = target ? "none" : "";
-      if (target && !target.querySelector("[data-wtvq-check]")) {
-        const copy = lbl.parentElement.cloneNode(true);
-        copy.dataset.wtvqCheck = "1";
-        copy.querySelector("label").style.display = "";
-        target.appendChild(copy);
-      }
+      m.querySelectorAll("[data-wtvq-check]").forEach((c) => {
+        if (c.closest("div.cursor-pointer") !== target) c.remove();
+      });
+      const v = target ? "none" : "";
+      [...m.querySelectorAll("label")]
+        .filter((l) => !l.closest("[data-wtvq-check]"))
+        .forEach((l) => {
+          if (l.style.display !== v) l.style.display = v;
+        });
+      if (target && !target.querySelector("[data-wtvq-check]"))
+        target.insertAdjacentHTML("beforeend", CHECK);
     });
   }
   const queueFix = () => {
